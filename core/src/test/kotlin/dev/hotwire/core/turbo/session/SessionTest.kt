@@ -204,6 +204,16 @@ class SessionTest : BaseRepositoryTest() {
         verify(callback, never()).onReceivedError(any())
     }
 
+    @Test
+    fun `visited history update fires callback`() {
+        session.currentVisit = visit
+        val location = "${visit.location}?tab=2"
+
+        webViewClient().doUpdateVisitedHistory(webView, location, false)
+
+        verify(callback).onUpdateVisitedHistory(location)
+    }
+
     private fun webViewClient(): WebViewClient {
         val captor = argumentCaptor<WebViewClient>()
         verify(webView).webViewClient = captor.capture()

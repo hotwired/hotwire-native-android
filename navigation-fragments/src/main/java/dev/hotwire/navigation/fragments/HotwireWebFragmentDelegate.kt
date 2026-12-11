@@ -13,6 +13,7 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStateAtLeast
 import dev.hotwire.core.config.Hotwire
+import dev.hotwire.core.security.hasSameOriginAs
 import dev.hotwire.core.turbo.config.pullToRefreshEnabled
 import dev.hotwire.core.turbo.errors.VisitError
 import dev.hotwire.core.turbo.session.SessionCallback
@@ -22,6 +23,7 @@ import dev.hotwire.core.turbo.visit.VisitDestination
 import dev.hotwire.core.turbo.visit.VisitOptions
 import dev.hotwire.core.turbo.webview.HotwireWebView
 import dev.hotwire.navigation.destinations.HotwireDestination
+import dev.hotwire.navigation.navigator.ARG_LOCATION
 import dev.hotwire.navigation.session.SessionModalResult
 import dev.hotwire.navigation.util.HotwireViewScreenshotHolder
 import dev.hotwire.navigation.util.dispatcherProvider
@@ -40,7 +42,7 @@ internal class HotwireWebFragmentDelegate(
     private val callback: HotwireWebFragmentCallback
 ) : SessionCallback, VisitDestination {
 
-    private val location = navDestination.location
+    private val location get() = navDestination.location
     private val visitOptions = currentVisitOptions()
     private val identifier = generateIdentifier()
     private var isInitialVisit = true
@@ -199,6 +201,12 @@ internal class HotwireWebFragmentDelegate(
 
     override fun onPageFinished(location: String) {
         callback.onColdBootPageCompleted(location)
+    }
+
+    override fun onUpdateVisitedHistory(location: String) {
+        if (location != this.location && location.hasSameOriginAs(this.location)) {
+            navDestination.fragment.arguments?.putString(ARG_LOCATION, location)
+        }
     }
 
     override fun onZoomed(newScale: Float) {
