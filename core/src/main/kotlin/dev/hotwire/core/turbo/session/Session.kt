@@ -791,6 +791,11 @@ class Session(
             installBridge(location)
         }
 
+        override fun doUpdateVisitedHistory(view: WebView, location: String?, isReload: Boolean) {
+            super.doUpdateVisitedHistory(view, location, isReload)
+            location?.let { callback { callback -> callback.onUpdateVisitedHistory(it) } }
+        }
+
         override fun onPageCommitVisible(view: WebView, location: String) {
             super.onPageCommitVisible(view, location)
             logEvent("onPageCommitVisible", "location" to location, "progress" to view.progress)

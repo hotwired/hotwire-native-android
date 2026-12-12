@@ -8,6 +8,7 @@ import dev.hotwire.core.turbo.visit.VisitOptions
 interface SessionCallback {
     fun onPageStarted(location: String)
     fun onPageFinished(location: String)
+    fun onUpdateVisitedHistory(location: String)
     fun onReceivedError(error: VisitError)
     fun onRenderProcessGone()
     fun onZoomed(newScale: Float)
