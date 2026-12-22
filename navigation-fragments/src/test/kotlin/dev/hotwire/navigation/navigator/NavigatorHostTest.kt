@@ -24,9 +24,12 @@ import dev.hotwire.navigation.config.HotwireNavigation
 import dev.hotwire.navigation.config.registerBridgeComponents
 import dev.hotwire.navigation.destinations.HotwireDestination
 import dev.hotwire.navigation.fragments.HotwireWebFragment
+import dev.hotwire.navigation.util.dispatcherProvider
 import dev.hotwire.navigation.views.HotwireSwipeRefreshLayout
+import kotlinx.coroutines.Dispatchers
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -37,8 +40,15 @@ import java.lang.ref.WeakReference
 @RunWith(RobolectricTestRunner::class)
 class NavigatorHostTest {
 
+    @Before
+    fun setUp() {
+        // A visit does background work first, and idle() only waits for the main thread
+        dispatcherProvider.io = Dispatchers.Main
+    }
+
     @After
     fun tearDown() {
+        dispatcherProvider.io = Dispatchers.IO
         HotwireNavigation.registeredBridgeComponentFactories = emptyList()
     }
 
