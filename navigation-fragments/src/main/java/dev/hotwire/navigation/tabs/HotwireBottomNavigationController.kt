@@ -5,6 +5,7 @@ import android.animation.PropertyValuesHolder
 import android.os.Bundle
 import android.view.View
 import androidx.core.animation.doOnEnd
+import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -62,6 +63,8 @@ class HotwireBottomNavigationController(
         HIDDEN
     }
 
+    private val savedStateKey = "dev.hotwire.navigation.selectedTab.${view.id}"
+
     private var keyboardVisible = false
         set(value) {
             field = value
@@ -105,7 +108,9 @@ class HotwireBottomNavigationController(
      *
      * @param tabs The list of [HotwireBottomTab] instances that correspond to the
      *  [BottomNavigationView] tabs.
-     * @param selectedTabIndex The index of the initially selected tab.
+     * @param selectedTabIndex The index of the initially selected tab. The tab that was selected
+     *  before is used instead the first time tabs are loaded after Android restores the Activity.
+     *  To always use this index, set `isSaveEnabled` to `false` on the [BottomNavigationView].
      */
     fun load(
         tabs: List<HotwireBottomTab>,
@@ -123,7 +128,7 @@ class HotwireBottomNavigationController(
             activity.delegate.setLazyNavigatorHosts(tabs.map { it.configuration.navigatorHostId })
         }
 
-        val initialIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
+        val initialIndex = restoreTabIndex() ?: selectedTabIndex.coerceIn(0, tabs.lastIndex)
         val initialTab = tabs[initialIndex]
 
         loadMenu()
@@ -132,6 +137,7 @@ class HotwireBottomNavigationController(
         initDestinationChangedListener()
         applyWindowInsets()
         switchTab(initialTab)
+        saveTabIndex()
     }
 
     /**
@@ -173,6 +179,22 @@ class HotwireBottomNavigationController(
     ) {
         if (activity.delegate.currentNavigator?.host?.navController == controller) {
             destinationIsModal = arguments?.presentationContext == PresentationContext.MODAL
+        }
+    }
+
+    // The view restores its selected tab too, but only after the tabs are loaded.
+    private fun restoreTabIndex(): Int? {
+        if (view.id == View.NO_ID || !view.isSaveEnabled) return null
+
+        return activity.savedStateRegistry.consumeRestoredStateForKey(savedStateKey)
+            ?.getInt(savedStateKey)
+            ?.takeIf { tabs.getOrNull(it)?.isVisible == true }
+    }
+
+    private fun saveTabIndex() {
+        activity.savedStateRegistry.unregisterSavedStateProvider(savedStateKey)
+        activity.savedStateRegistry.registerSavedStateProvider(savedStateKey) {
+            bundleOf(savedStateKey to view.selectedItemId)
         }
     }
 
