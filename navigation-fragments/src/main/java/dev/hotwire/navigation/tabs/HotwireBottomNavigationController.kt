@@ -78,6 +78,11 @@ class HotwireBottomNavigationController(
             updateVisibility()
         }
 
+    // The view stays visible until it's fully hidden, so keep the animation that's
+    // running and the visibility it ends with.
+    private var visibilityAnimator: ObjectAnimator? = null
+    private var visibleOnEnd = false
+
     private var listener: ((Int, HotwireBottomTab) -> Unit)? = null
 
     /**
@@ -255,10 +260,16 @@ class HotwireBottomNavigationController(
 
     private fun updateVisibility() {
         val visible = !keyboardVisible && !destinationIsModal && visibility != Visibility.HIDDEN
+        val currentlyVisible = if (visibilityAnimator != null) visibleOnEnd else view.isVisible
 
-        if (visible != view.isVisible) {
+        if (visible != currentlyVisible) {
             if (animateVisibilityChanges) {
-                view.translationYAnimator(200, visible).start()
+                val animator = view.translationYAnimator(200, visible)
+                visibilityAnimator?.removeAllListeners()
+                visibilityAnimator?.cancel()
+                visibilityAnimator = animator
+                visibleOnEnd = visible
+                animator.start()
             } else {
                 view.isVisible = visible
                 ViewCompat.requestApplyInsets(view)
@@ -296,13 +307,18 @@ class HotwireBottomNavigationController(
             ViewCompat.requestApplyInsets(this)
         }
 
-        val startY = if (visibleOnEnd) height.toFloat() else 0f
+        val startY = when {
+            visibilityAnimator != null -> translationY
+            visibleOnEnd -> height.toFloat()
+            else -> 0f
+        }
         val endY = if (visibleOnEnd) 0f else height.toFloat()
         val values = PropertyValuesHolder.ofFloat("translationY", startY, endY)
 
         return ObjectAnimator.ofPropertyValuesHolder(this, values).apply {
             this.duration = duration
             this.doOnEnd {
+                visibilityAnimator = null
                 isVisible = visibleOnEnd
                 ViewCompat.requestApplyInsets(this@translationYAnimator)
             }
