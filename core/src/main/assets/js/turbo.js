@@ -158,9 +158,11 @@
       this.scrollRestoration?.abort()
       TurboSession.visitStarted(visit.identifier, visit.hasCachedSnapshot(), visit.isPageRefresh || false, visit.location.toString())
       this.currentVisit = visit
+      // Load the snapshot first, like Turbo's own adapter. After a redirect, the response is
+      // already available, and the older snapshot must not replace it.
+      this.loadCachedSnapshotForVisitWithIdentifier(visit.identifier)
       this.issueRequestForVisitWithIdentifier(visit.identifier)
       this.changeHistoryForVisitWithIdentifier(visit.identifier)
-      this.loadCachedSnapshotForVisitWithIdentifier(visit.identifier)
     }
 
     visitRequestStarted(visit) {
