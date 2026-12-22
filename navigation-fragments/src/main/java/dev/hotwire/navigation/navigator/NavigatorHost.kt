@@ -24,6 +24,13 @@ open class NavigatorHost : NavHostFragment(), FragmentOnAttachListener {
     internal var isGraphInitialized = false
         private set
 
+    /**
+     * Whether Android restored this host's destinations, but its navigation
+     * graph hasn't been built yet.
+     */
+    internal val hasRestoredDestinations: Boolean
+        get() = !isGraphInitialized && childFragmentManager.fragments.isNotEmpty()
+
     // The configuration's start location can change before onDestroy.
     private var registeredStartLocation: String? = null
 

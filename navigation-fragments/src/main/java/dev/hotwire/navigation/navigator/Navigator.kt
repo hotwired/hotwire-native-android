@@ -3,6 +3,8 @@ package dev.hotwire.navigation.navigator
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.annotation.IdRes
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavOptions
@@ -25,6 +27,7 @@ import dev.hotwire.navigation.routing.Router
 import dev.hotwire.navigation.session.SessionModalResult
 import dev.hotwire.navigation.session.SessionViewModel
 import dev.hotwire.navigation.util.location
+import kotlinx.coroutines.launch
 
 class Navigator(
     val host: NavigatorHost,
@@ -32,6 +35,7 @@ class Navigator(
     val activity: HotwireActivity
 ) {
     private val navController = host.navController
+    private val heldNavigations = mutableListOf<() -> Unit>()
 
     /**
      * The currently active dialog destination on the backstack if present, otherwise null.
@@ -230,11 +234,9 @@ class Navigator(
             // If a dialog is on top of the backstack, close it first
             currentDialogDestination?.closeDialog()
 
-            do {
+            while (!isAtStartDestination()) {
                 navController.popBackStack()
-            } while(
-                !isAtStartDestination()
-            )
+            }
 
             onCleared()
         }
@@ -271,14 +273,53 @@ class Navigator(
     }
 
     private fun navigateWhenReady(onReady: () -> Unit) {
+        if (!canNavigateOrHold(onReady)) return
+
         val destination = currentDestination
 
         if (destination != null) {
             destination.onBeforeNavigation()
-            destination.prepareNavigation(onReady)
+            destination.prepareNavigation {
+                // The app can enter the background, or the host can be destroyed,
+                // while the destination prepares.
+                if (canNavigateOrHold(onReady)) onReady()
+            }
         } else {
             onReady()
         }
+    }
+
+    /**
+     * Returns whether the backstack can change now. The Navigation library
+     * ignores changes after the app's state is saved in the background, so
+     * [onReady] is held until the app returns. Later navigation is held behind
+     * it, so everything still runs in order. It's dropped if the host is
+     * destroyed, since there's nothing left to navigate.
+     */
+    private fun canNavigateOrHold(onReady: () -> Unit): Boolean {
+        if (!host.isAdded) {
+            logEvent("navigationDroppedForDestroyedHost")
+            return false
+        }
+
+        if (!host.childFragmentManager.isStateSaved && heldNavigations.isEmpty()) return true
+
+        heldNavigations.add(onReady)
+        if (heldNavigations.size == 1) {
+            host.lifecycleScope.launch {
+                host.withResumed {
+                    // Let the destinations finish resuming first
+                    host.requireView().post { runHeldNavigations() }
+                }
+            }
+        }
+        return false
+    }
+
+    private fun runHeldNavigations() {
+        val navigations = heldNavigations.toList()
+        heldNavigations.clear()
+        navigations.forEach { navigateWhenReady(it) }
     }
 
     private fun navigateWithinContext(rule: NavigatorRule) {
