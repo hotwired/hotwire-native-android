@@ -331,6 +331,9 @@ class Navigator(
 
         when (rule.newPresentation) {
             Presentation.POP -> navigateWhenReady {
+                if (rule.newLocationIsPrevious) {
+                    forgetPreviousCurrentLocation(rule)
+                }
                 popBackStack(rule)
             }
             Presentation.REPLACE -> navigateWhenReady {
@@ -355,6 +358,17 @@ class Navigator(
                 throw IllegalStateException("Unexpected Presentation for navigating within context")
             }
         }
+    }
+
+    /**
+     * Load the location that was asked for when popping to the previous
+     * destination, not the URL its page changed to before it was left.
+     */
+    private fun forgetPreviousCurrentLocation(rule: NavigatorRule) {
+        val previousEntry = rule.controller.previousBackStackEntry ?: return
+        val previousFragment = host.childFragmentManager.findFragmentByTag(previousEntry.id)
+
+        previousFragment?.arguments?.remove(ARG_CURRENT_LOCATION)
     }
 
     private fun navigateToModalContext(rule: NavigatorRule) {

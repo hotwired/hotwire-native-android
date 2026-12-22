@@ -23,7 +23,7 @@ import dev.hotwire.core.turbo.visit.VisitDestination
 import dev.hotwire.core.turbo.visit.VisitOptions
 import dev.hotwire.core.turbo.webview.HotwireWebView
 import dev.hotwire.navigation.destinations.HotwireDestination
-import dev.hotwire.navigation.navigator.ARG_LOCATION
+import dev.hotwire.navigation.navigator.currentLocation
 import dev.hotwire.navigation.session.SessionModalResult
 import dev.hotwire.navigation.util.HotwireViewScreenshotHolder
 import dev.hotwire.navigation.util.dispatcherProvider
@@ -42,10 +42,13 @@ internal class HotwireWebFragmentDelegate(
     private val callback: HotwireWebFragmentCallback
 ) : SessionCallback, VisitDestination {
 
-    private val location get() = navDestination.location
+    // The page can change its URL without a visit. The destination keeps the location it was
+    // opened with, since the path configuration and the back stack are based on it.
+    private val location get() = navDestination.fragment.arguments?.currentLocation ?: navDestination.location
     private val visitOptions = currentVisitOptions()
     private val identifier = generateIdentifier()
     private var isInitialVisit = true
+    private var isPageRendered = false
     private var isWebViewAttachedToNewDestination = false
     private val screenshotHolder = HotwireViewScreenshotHolder()
     private val navigator get() = navDestination.navigator
@@ -141,8 +144,10 @@ internal class HotwireWebFragmentDelegate(
         // Manually cache a snapshot of the WebView when navigating from a
         // web screen to a native screen. This allows a "restore" visit when
         // revisiting this location again.
-        if (navigator.session.currentVisit?.location != navigator.location) {
-            navigator.session.cacheSnapshot()
+        val isCurrentVisit = session.currentVisit?.destinationIdentifier == identifier
+
+        if (isCurrentVisit && navDestination.location != navigator.location) {
+            session.cacheSnapshot()
         }
     }
 
@@ -196,6 +201,9 @@ internal class HotwireWebFragmentDelegate(
     // -----------------------------------------------------------------------
 
     override fun onPageStarted(location: String) {
+        // A page that loads without a visit, such as the response to a form that doesn't use
+        // Turbo, isn't a page that changed its own URL. It may not be possible to load it again.
+        isPageRendered = false
         callback.onColdBootPageStarted(location)
     }
 
@@ -204,9 +212,8 @@ internal class HotwireWebFragmentDelegate(
     }
 
     override fun onUpdateVisitedHistory(location: String) {
-        if (location != this.location && location.hasSameOriginAs(this.location)) {
-            navDestination.fragment.arguments?.putString(ARG_LOCATION, location)
-        }
+        // The previous page is still in the WebView until this destination's page renders
+        if (isPageRendered) saveCurrentLocation(location)
     }
 
     override fun onZoomed(newScale: Float) {
@@ -222,6 +229,7 @@ internal class HotwireWebFragmentDelegate(
     override fun pageInvalidated() {}
 
     override fun visitLocationStarted(location: String) {
+        isPageRendered = false
         callback.onVisitStarted(location)
 
         if (isWebViewAttachedToNewDestination) {
@@ -230,6 +238,8 @@ internal class HotwireWebFragmentDelegate(
     }
 
     override fun visitRendered() {
+        isPageRendered = true
+        webView.url?.let { saveCurrentLocation(it) }
         callback.onVisitRendered(location)
         navDestination.fragmentViewModel.setTitle(title())
         removeTransitionalViews()
@@ -300,6 +310,12 @@ internal class HotwireWebFragmentDelegate(
     // -----------------------------------------------------------------------
     // Private
     // -----------------------------------------------------------------------
+
+    private fun saveCurrentLocation(location: String) {
+        if (location.hasSameOriginAs(navDestination.location)) {
+            navDestination.fragment.arguments?.currentLocation = location
+        }
+    }
 
     private fun currentVisitOptions(): VisitOptions {
         val visitOptions = delegate.sessionViewModel.visitOptions

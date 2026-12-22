@@ -8,7 +8,13 @@ import dev.hotwire.core.turbo.visit.VisitOptions
 interface SessionCallback {
     fun onPageStarted(location: String)
     fun onPageFinished(location: String)
-    fun onUpdateVisitedHistory(location: String)
+
+    /**
+     * Called when the WebView's URL changes, including when the page changes it
+     * without a visit (`history.replaceState()`).
+     */
+    fun onUpdateVisitedHistory(location: String) {}
+
     fun onReceivedError(error: VisitError)
     fun onRenderProcessGone()
     fun onZoomed(newScale: Float)

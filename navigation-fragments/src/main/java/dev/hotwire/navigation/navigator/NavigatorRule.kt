@@ -43,6 +43,7 @@ internal class NavigatorRule(
     val currentLocation = controller.currentBackStackEntry.location
     val currentProperties = currentLocation?.let { pathConfiguration.properties(it) }
     val currentPresentationContext = currentProperties?.context ?: PresentationContext.DEFAULT
+    val newLocationIsPrevious get() = locationsAreSame(newLocation, previousLocation)
     val isAtStartDestination = controller.previousBackStackEntry == null
 
     // New destination
@@ -83,14 +84,13 @@ internal class NavigatorRule(
         }
 
         val locationIsCurrent = locationsAreSame(newLocation, currentLocation)
-        val locationIsPrevious = locationsAreSame(newLocation, previousLocation)
         val replace = newVisitOptions.action == VisitAction.REPLACE
         val dismissModalContext = currentPresentationContext == PresentationContext.MODAL &&
                 newPresentationContext == PresentationContext.DEFAULT
 
         return when {
             locationIsCurrent && isAtStartDestination -> Presentation.REPLACE_ROOT
-            locationIsPrevious || dismissModalContext -> Presentation.POP
+            newLocationIsPrevious || dismissModalContext -> Presentation.POP
             locationIsCurrent || replace -> Presentation.REPLACE
             else -> Presentation.PUSH
         }
@@ -143,8 +143,7 @@ internal class NavigatorRule(
         // action. A visit proposal with an original "replace" action is respected by first
         // dismissing the modal. But we don't want to also "replace" the underlying "default"
         // context screen (unless the urls are the same).
-        val locationIsPrevious = locationsAreSame(newLocation, previousLocation)
-        val action = if (locationIsPrevious) VisitAction.REPLACE else VisitAction.ADVANCE
+        val action = if (newLocationIsPrevious) VisitAction.REPLACE else VisitAction.ADVANCE
 
         return SessionModalResult(
             location = newLocation,
@@ -170,6 +169,7 @@ internal class NavigatorRule(
         val bundle = this ?: bundleOf()
         return bundle.apply {
             putString(ARG_LOCATION, newLocation)
+            remove(ARG_CURRENT_LOCATION)
             putString(ARG_NAVIGATOR_NAME, newNavigatorName)
             putString(ARG_PRESENTATION_CONTEXT, newPresentationContext.name)
         }
