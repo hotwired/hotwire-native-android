@@ -245,6 +245,12 @@ class HotwireBottomNavigationController(
     private fun switchTab(tab: HotwireBottomTab) {
         activity.delegate.setCurrentNavigator(tab.configuration)
 
+        // Destination changes are ignored while a tab isn't selected, so a
+        // tab can already show a modal when it's selected.
+        val navigatorHost = activity.delegate.findNavigatorHost(tab.configuration.navigatorHostId)
+        val destination = navigatorHost?.navController?.currentBackStackEntry
+        destinationIsModal = destination?.arguments?.presentationContext == PresentationContext.MODAL
+
         tabs.forEach {
             val navigatorHostView = activity.findViewById<View>(it.configuration.navigatorHostId)
             navigatorHostView?.isVisible = it == tab
