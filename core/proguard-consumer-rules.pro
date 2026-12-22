@@ -13,11 +13,5 @@
 
 -keep class dev.hotwire.core.** { *; }
 
-# Gson
--keep class com.google.** { *; }
--keep class org.apache.** { *; }
--keep class javax.** { *; }
--keep class sun.misc.Unsafe { *; }
-
 # Resolve R8 issue: "ERROR: R8: Missing class java.lang.invoke.StringConcatFactory"
 -dontwarn java.lang.invoke.StringConcatFactory
