@@ -5,9 +5,11 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.view.View
 import android.webkit.GeolocationPermissions
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -21,6 +23,15 @@ import dev.hotwire.core.turbo.visit.VisitOptions
 
 open class HotwireWebChromeClient(val session: Session) : WebChromeClient() {
     private var windowWebView: WebView? = null
+
+    private val openerDetachListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) {}
+
+        override fun onViewDetachedFromWindow(view: View) {
+            view.removeOnAttachStateChangeListener(this)
+            destroyWindowWebView()
+        }
+    }
 
     override fun onJsAlert(
         view: WebView?,
@@ -83,6 +94,7 @@ open class HotwireWebChromeClient(val session: Session) : WebChromeClient() {
      * Handles `target="_blank"` links and `window.open()` calls. The new window
      * is never displayed. Instead, it's backed by a placeholder WebView that
      * captures the location the window navigates to and proposes a visit to it.
+     * Forms that POST to a new window are not supported.
      */
     override fun onCreateWindow(
         webView: WebView,
@@ -99,7 +111,15 @@ open class HotwireWebChromeClient(val session: Session) : WebChromeClient() {
         val windowWebView = WebView(webView.context).apply {
             webViewClient = WindowWebViewClient()
             webChromeClient = WindowWebChromeClient()
+            // Keeps a POST from reaching the server. It doesn't stop a POST that
+            // a service worker handles, since the worker sends that request itself.
+            settings.blockNetworkLoads = true
         }
+
+        // A window that never navigates is destroyed when the WebView that opened
+        // it leaves the screen.
+        webView.removeOnAttachStateChangeListener(openerDetachListener)
+        webView.addOnAttachStateChangeListener(openerDetachListener)
 
         this.windowWebView = windowWebView
         transport.webView = windowWebView
@@ -161,8 +181,25 @@ open class HotwireWebChromeClient(val session: Session) : WebChromeClient() {
             return true
         }
 
+        /**
+         * [shouldOverrideUrlLoading] handles every location the window is sent to,
+         * except for a POST, which only gets here. There's nothing to propose then.
+         */
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-            url?.let { windowLocationRequested(view, it) }
+            if (view == windowWebView && !URLUtil.isAboutUrl(url)) {
+                destroyWindowWebView()
+            }
+        }
+
+        /**
+         * The window shares its render process with the WebView that opened it, and the
+         * app is killed when any of the process' WebViews doesn't handle its loss.
+         */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view == windowWebView) {
+                destroyWindowWebView()
+            }
+            return true
         }
     }
 

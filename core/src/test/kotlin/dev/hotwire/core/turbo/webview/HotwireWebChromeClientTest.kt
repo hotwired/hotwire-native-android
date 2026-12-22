@@ -1,5 +1,6 @@
 package dev.hotwire.core.turbo.webview
 
+import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -10,6 +11,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import com.nhaarman.mockito_kotlin.any
 import com.nhaarman.mockito_kotlin.mock
@@ -24,6 +26,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -75,13 +78,20 @@ class HotwireWebChromeClientTest : BaseUnitTest() {
     }
 
     @Test
-    fun windowStartingPageLoadProposesVisit() {
+    fun windowStartingPageLoadIsDestroyedWithoutProposingVisit() {
         val window = createWindow()
-        val location = "https://example.com/page"
 
-        window.webViewClient().onPageStarted(window, location, null)
+        // A POST skips shouldOverrideUrlLoading()
+        window.webViewClient().onPageStarted(window, "https://example.com/page", null)
+        idleMainLooper()
 
-        verify(session).visitProposedToLocation(location, VisitOptions())
+        verify(session, never()).visitProposedToLocation(any(), any())
+        assertThat(shadowOf(window).wasDestroyCalled()).isTrue()
+    }
+
+    @Test
+    fun windowBlocksNetworkLoads() {
+        assertThat(createWindow().settings.blockNetworkLoads).isTrue()
     }
 
     @Test
@@ -101,6 +111,7 @@ class HotwireWebChromeClientTest : BaseUnitTest() {
         val window = createWindow()
         val location = "https://example.com/page"
 
+        window.webViewClient().shouldOverrideUrlLoading(window, request("about:blank"))
         window.webViewClient().onPageStarted(window, "about:blank", null)
         verify(session, never()).visitProposedToLocation(any(), any())
 
@@ -145,6 +156,30 @@ class HotwireWebChromeClientTest : BaseUnitTest() {
 
         window.webViewClient().shouldOverrideUrlLoading(window, request(location))
         verify(session).visitProposedToLocation(location, VisitOptions())
+    }
+
+    @Test
+    fun windowIsDestroyedWhenOpenerIsDetached() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setContentView(webView)
+        idleMainLooper()
+        val window = createWindow()
+        assertThat(shadowOf(window).wasDestroyCalled()).isFalse()
+
+        activity.setContentView(FrameLayout(activity))
+        idleMainLooper()
+
+        assertThat(shadowOf(window).wasDestroyCalled()).isTrue()
+    }
+
+    @Test
+    fun windowIsDestroyedWhenRenderProcessIsGone() {
+        val window = createWindow()
+
+        assertThat(window.webViewClient().onRenderProcessGone(window, mock())).isTrue()
+        idleMainLooper()
+
+        assertThat(shadowOf(window).wasDestroyCalled()).isTrue()
     }
 
     private fun createWindow(): WebView {
