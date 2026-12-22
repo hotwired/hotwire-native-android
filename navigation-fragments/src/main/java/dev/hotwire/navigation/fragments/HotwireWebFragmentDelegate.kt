@@ -21,6 +21,7 @@ import dev.hotwire.core.turbo.visit.Visit
 import dev.hotwire.core.turbo.visit.VisitAction
 import dev.hotwire.core.turbo.visit.VisitDestination
 import dev.hotwire.core.turbo.visit.VisitOptions
+import dev.hotwire.core.turbo.visit.VisitResponse
 import dev.hotwire.core.turbo.webview.HotwireWebView
 import dev.hotwire.navigation.destinations.HotwireDestination
 import dev.hotwire.navigation.navigator.currentLocation
@@ -394,15 +395,22 @@ internal class HotwireWebFragmentDelegate(
             // Visit every time the WebView is reattached to the current Fragment.
             if (isWebViewAttachedToNewDestination) {
                 val shouldRefresh = shouldRefreshWhenAttached
+                val response = navDestination.fragmentViewModel.visitResponse
                 shouldRefreshWhenAttached = false
+                navDestination.fragmentViewModel.visitResponse = null
 
-                val currentSessionVisitRestored = !isInitialVisit && !shouldRefresh &&
+                val currentSessionVisitRestored = !isInitialVisit && !shouldRefresh && response == null &&
                     session.currentVisit?.destinationIdentifier == identifier &&
                     session.restoreCurrentVisit(this)
 
                 if (!currentSessionVisitRestored) {
                     showProgressView(location)
-                    visit(location, restoreWithCachedSnapshot = !isInitialVisit && !shouldRefresh, reload = shouldRefresh)
+                    visit(
+                        location = location,
+                        restoreWithCachedSnapshot = !isInitialVisit && !shouldRefresh,
+                        reload = shouldRefresh,
+                        response = response
+                    )
                     isInitialVisit = false
                 }
             }
@@ -436,7 +444,12 @@ internal class HotwireWebFragmentDelegate(
         }
     }
 
-    private fun visit(location: String, restoreWithCachedSnapshot: Boolean, reload: Boolean) {
+    private fun visit(
+        location: String,
+        restoreWithCachedSnapshot: Boolean,
+        reload: Boolean,
+        response: VisitResponse? = null
+    ) {
         val restore = restoreWithCachedSnapshot && !reload
         val options = when {
             restore -> VisitOptions(action = VisitAction.RESTORE)
@@ -458,7 +471,7 @@ internal class HotwireWebFragmentDelegate(
                         restoreWithCachedSnapshot = restoreWithCachedSnapshot,
                         reload = reload,
                         callback = this@HotwireWebFragmentDelegate,
-                        options = options.copy(snapshotHTML = snapshot)
+                        options = options.copy(snapshotHTML = snapshot, response = response ?: options.response)
                     )
                 )
             }

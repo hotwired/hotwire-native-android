@@ -11,6 +11,7 @@ import androidx.navigation.NavOptions
 import androidx.navigation.fragment.FragmentNavigator
 import dev.hotwire.core.bridge.Bridge
 import dev.hotwire.core.config.Hotwire
+import dev.hotwire.core.security.hasSameOriginAs
 import dev.hotwire.core.turbo.nav.Presentation
 import dev.hotwire.core.turbo.nav.PresentationContext
 import dev.hotwire.core.turbo.session.Session
@@ -332,9 +333,14 @@ class Navigator(
         when (rule.newPresentation) {
             Presentation.POP -> navigateWhenReady {
                 if (rule.newLocationIsPrevious) {
-                    forgetPreviousCurrentLocation(rule)
+                    passVisitToPreviousDestination(rule)
                 }
+
+                val isDialog = currentDialogDestination != null
                 popBackStack(rule)
+
+                // The fragment under a dialog is still started, so tell it to visit
+                if (isDialog) sessionViewModel().sendDialogResult()
             }
             Presentation.REPLACE -> navigateWhenReady {
                 popBackStack(rule)
@@ -362,13 +368,19 @@ class Navigator(
 
     /**
      * Load the location that was asked for when popping to the previous
-     * destination, not the URL its page changed to before it was left.
+     * destination, not the URL its page changed to before it was left. After a
+     * redirect the response is already here, so render it instead of requesting
+     * the page again. A second request loses what the server shows only once,
+     * such as a flash message.
      */
-    private fun forgetPreviousCurrentLocation(rule: NavigatorRule) {
-        val previousEntry = rule.controller.previousBackStackEntry ?: return
+    private fun passVisitToPreviousDestination(rule: NavigatorRule) {
+        val previousEntry = rule.previousEntry ?: return
         val previousFragment = host.childFragmentManager.findFragmentByTag(previousEntry.id)
+        val isSameOrigin = rule.newLocation.hasSameOriginAs(rule.previousLocation.orEmpty())
 
-        previousFragment?.arguments?.remove(ARG_CURRENT_LOCATION)
+        previousFragment?.arguments?.currentLocation = rule.newLocation.takeIf { isSameOrigin }
+        (previousFragment as? HotwireDestination)?.fragmentViewModel?.visitResponse =
+            rule.newVisitOptions.response.takeIf { isSameOrigin }
     }
 
     private fun navigateToModalContext(rule: NavigatorRule) {
@@ -467,6 +479,7 @@ class Navigator(
             "location" to rule.newLocation,
             "uri" to rule.newDestinationUri
         )
+        sessionViewModel().saveVisitOptions(rule.newVisitOptions)
         rule.controller.navigate(rule.newDestination.id, rule.newBundle, rule.newNavOptions)
     }
 

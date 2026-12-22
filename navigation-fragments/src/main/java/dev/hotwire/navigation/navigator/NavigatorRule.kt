@@ -39,7 +39,8 @@ internal class NavigatorRule(
     val defaultUri = HotwireDestinationDeepLink.from(HotwireNavigation.defaultFragmentDestination).uri.toUri()
 
     // Current destination
-    val previousLocation = controller.previousBackStackEntry.location
+    val previousEntry = controller.previousBackStackEntry
+    val previousLocation = previousEntry.location
     val currentLocation = controller.currentBackStackEntry.location
     val currentProperties = currentLocation?.let { pathConfiguration.properties(it) }
     val currentPresentationContext = currentProperties?.context ?: PresentationContext.DEFAULT
