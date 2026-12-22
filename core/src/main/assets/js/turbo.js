@@ -1,5 +1,6 @@
 (() => {
   const TURBO_LOAD_TIMEOUT = 4000
+  const SCROLL_RESTORATION_TIMEOUT = 1000
 
   // TurboSessionChannel is injected by the native side via WebViewCompat.addWebMessageListener().
   const TurboSession = new Proxy({}, {
@@ -140,6 +141,7 @@
     }
 
     visitStarted(visit) {
+      this.scrollRestoration?.abort()
       TurboSession.visitStarted(visit.identifier, visit.hasCachedSnapshot(), visit.isPageRefresh || false, visit.location.toString())
       this.currentVisit = visit
       this.issueRequestForVisitWithIdentifier(visit.identifier)
@@ -175,6 +177,8 @@
     }
 
     visitRendered(visit) {
+      this.restoreScrollPositionAfterResize(visit)
+
       this.afterNextRepaint(function() {
         TurboSession.visitRendered(visit.identifier)
       })
@@ -205,6 +209,28 @@
     }
 
     // Private
+
+    // When a modal closes, the page under it can be restored before the WebView has the page's
+    // height again. A WebView that's too tall can't scroll as far, so the position is cut short.
+    // Scroll again when the height changes, unless the page has moved or been left since.
+    restoreScrollPositionAfterResize(visit) {
+      const position = visit.action == "restore" && visit.restorationData?.scrollPosition
+      const isRestored = () => Math.abs(window.scrollY - position.y) < 1
+      if (!position || isRestored()) return
+
+      const restoration = this.scrollRestoration = new AbortController()
+      let lastScrollY = window.scrollY
+
+      window.addEventListener("resize", () => {
+        if (window.scrollY != lastScrollY) return restoration.abort()
+
+        window.scrollTo(position.x, position.y)
+        lastScrollY = window.scrollY
+        if (isRestored()) restoration.abort()
+      }, { signal: restoration.signal })
+
+      setTimeout(() => restoration.abort(), SCROLL_RESTORATION_TIMEOUT)
+    }
 
     afterNextRepaint(callback) {
       if (document.hidden) {
