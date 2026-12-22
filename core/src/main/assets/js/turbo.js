@@ -46,6 +46,8 @@
       let action = options.action
 
       if (window.Turbo) {
+        this.updateRenderedLocationBeforeVisit(new URL(location))
+
         if (Turbo.navigator.locationWithActionIsSamePage(new URL(location), action)) {
           // Skip the same-page anchor scrolling behavior for visits initiated from the native
           // side. The page content may be stale and we want a fresh request from the network.
@@ -61,6 +63,18 @@
           // Turbolinks 5.3
           Turbolinks.controller.startVisitToLocation(location, restorationIdentifier, options)
         }
+      }
+    }
+
+    updateRenderedLocationBeforeVisit(newLocation) {
+      // Turbo doesn't notice when the page changes its own URL with history.replaceState(). Going
+      // back to the page restores the changed URL, so its snapshot needs to be cached under it.
+      const { view, location } = Turbo.navigator
+      const isRendered = view.lastRenderedLocation?.href === location?.href
+      const isRefresh = newLocation.href === location?.href
+
+      if (isRendered && !isRefresh && location && location.href !== window.location.href) {
+        view.lastRenderedLocation = new URL(window.location.href)
       }
     }
 
