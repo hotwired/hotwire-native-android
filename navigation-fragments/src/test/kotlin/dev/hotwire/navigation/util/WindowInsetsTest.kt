@@ -51,11 +51,11 @@ class WindowInsetsTest {
     }
 
     @Test
-    fun `the keyboard covers the system navigation bar, so only its space is added`() {
+    fun `the keyboard covers the system navigation bar, so only its space is added and the page still gets its inset`() {
         dispatch(keyboard = KEYBOARD)
 
         assertThat(root.paddingBottom).isEqualTo(KEYBOARD)
-        assertThat(pageInsets.getInsets(Type.ime()).bottom).isZero()
+        assertThat(pageInsets.getInsets(Type.ime()).bottom).isEqualTo(KEYBOARD)
     }
 
     @Test

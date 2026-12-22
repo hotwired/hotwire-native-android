@@ -226,9 +226,7 @@ class HotwireBottomNavigationController(
                 v.setPadding(left, 0, right, bottom)
             }
 
-            // A parent view may have already handled the keyboard's inset
-            keyboardVisible = (ViewCompat.getRootWindowInsets(v) ?: insets)
-                .isVisible(WindowInsetsCompat.Type.ime())
+            keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             insets
         }
     }

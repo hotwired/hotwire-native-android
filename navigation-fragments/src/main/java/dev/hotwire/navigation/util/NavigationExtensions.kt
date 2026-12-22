@@ -36,15 +36,16 @@ fun View.applyDefaultImeWindowInsets() {
         val ime = insets.getInsets(Type.ime())
         val navigationBar = insets.getInsets(Type.navigationBars())
 
-        if (v.rootView.showsBottomNavigation()) {
+        // Child views still get the keyboard's inset, so they know it's open
+        if (ime.bottom >= navigationBar.bottom || v.rootView.showsBottomNavigation()) {
             v.setPadding(ime.left, ime.top, ime.right, ime.bottom)
             insets
         } else {
-            v.setPadding(ime.left, ime.top, ime.right, maxOf(ime.bottom, navigationBar.bottom))
+            v.setPadding(ime.left, ime.top, ime.right, navigationBar.bottom)
 
             // The space is already added, so child views and web pages
             // that use safe area insets shouldn't add it again.
-            insets.inset(0, 0, 0, v.paddingBottom)
+            insets.inset(0, 0, 0, navigationBar.bottom)
         }
     }
 }
