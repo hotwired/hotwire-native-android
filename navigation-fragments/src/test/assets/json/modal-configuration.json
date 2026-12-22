@@ -1,0 +1,13 @@
+{
+  "settings": {},
+  "rules": [
+    {
+      "patterns": [
+        "/modal$"
+      ],
+      "properties": {
+        "context": "modal"
+      }
+    }
+  ]
+}

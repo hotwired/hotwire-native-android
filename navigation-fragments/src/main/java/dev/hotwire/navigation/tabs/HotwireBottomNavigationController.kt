@@ -34,7 +34,8 @@ import dev.hotwire.navigation.navigator.presentationContext
  * @param lazyLoadTabs When `false` (the default), every tab's [NavigatorHost] loads its
  *  start location as soon as its view is created, so all tabs load up front. When `true`, a tab's
  *  start location is not loaded until that tab is first selected, avoiding loading (and creating a
- *  web view visit for) every tab at once. The initially selected tab still loads immediately.
+ *  web view visit for) every tab at once. The initially selected tab still loads immediately, and so
+ *  do tabs that were already loaded when Android recreates the Activity.
  */
 class HotwireBottomNavigationController(
     val activity: HotwireActivity,
@@ -243,6 +244,12 @@ class HotwireBottomNavigationController(
 
     private fun switchTab(tab: HotwireBottomTab) {
         activity.delegate.setCurrentNavigator(tab.configuration)
+
+        // Destination changes are ignored while a tab isn't selected, so a
+        // tab can already show a modal when it's selected.
+        val navigatorHost = activity.delegate.findNavigatorHost(tab.configuration.navigatorHostId)
+        val destination = navigatorHost?.navController?.currentBackStackEntry
+        destinationIsModal = destination?.arguments?.presentationContext == PresentationContext.MODAL
 
         tabs.forEach {
             val navigatorHostView = activity.findViewById<View>(it.configuration.navigatorHostId)

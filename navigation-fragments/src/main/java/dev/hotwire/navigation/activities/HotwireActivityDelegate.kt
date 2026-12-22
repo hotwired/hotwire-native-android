@@ -75,8 +75,8 @@ class HotwireActivityDelegate(val activity: HotwireActivity) {
     /**
      * Sets the given navigator hosts as lazy, meaning their start destination
      * won't be loaded until the host first becomes the current navigator (e.g.
-     * when its bottom tab is first selected). Any host not marked as lazy is
-     * loaded eagerly as soon as its view is created.
+     * when its bottom tab is first selected). Any host not marked as lazy, or
+     * restored after it was loaded, is loaded as soon as its view is created.
      */
     internal fun setLazyNavigatorHosts(navigatorHostIds: Collection<Int>) {
         lazyNavigatorHostIds.clear()
@@ -96,8 +96,14 @@ class HotwireActivityDelegate(val activity: HotwireActivity) {
 
             // Load the host's start destination unless it's a lazy host that
             // isn't currently selected. Lazy hosts are loaded when they first
-            // become the current navigator.
-            if (host.id !in lazyNavigatorHostIds || currentNavigatorHostId == host.id) {
+            // become the current navigator. A lazy host that Android restored
+            // with its destinations is already loaded, and those destinations
+            // can't navigate without the graph.
+            val shouldLoad = host.id !in lazyNavigatorHostIds ||
+                    currentNavigatorHostId == host.id ||
+                    host.hasRestoredDestinations
+
+            if (shouldLoad) {
                 host.initControllerGraphIfNeeded()
             }
         }
