@@ -64,6 +64,7 @@ class HotwireBottomNavigationController(
 
     private var keyboardVisible = false
         set(value) {
+            if (field == value) return
             field = value
             updateVisibility()
         }
@@ -225,7 +226,9 @@ class HotwireBottomNavigationController(
                 v.setPadding(left, 0, right, bottom)
             }
 
-            keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            // A parent view may have already handled the keyboard's inset
+            keyboardVisible = (ViewCompat.getRootWindowInsets(v) ?: insets)
+                .isVisible(WindowInsetsCompat.Type.ime())
             insets
         }
     }
@@ -238,6 +241,7 @@ class HotwireBottomNavigationController(
                 view.translationYAnimator(200, visible).start()
             } else {
                 view.isVisible = visible
+                ViewCompat.requestApplyInsets(view)
             }
         }
     }
@@ -267,7 +271,10 @@ class HotwireBottomNavigationController(
         duration: Long,
         visibleOnEnd: Boolean
     ): ObjectAnimator {
-        isVisible = true
+        if (!isVisible) {
+            isVisible = true
+            ViewCompat.requestApplyInsets(this)
+        }
 
         val startY = if (visibleOnEnd) height.toFloat() else 0f
         val endY = if (visibleOnEnd) 0f else height.toFloat()
@@ -277,6 +284,7 @@ class HotwireBottomNavigationController(
             this.duration = duration
             this.doOnEnd {
                 isVisible = visibleOnEnd
+                ViewCompat.requestApplyInsets(this@translationYAnimator)
             }
         }
     }
