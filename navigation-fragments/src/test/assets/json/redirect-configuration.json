@@ -29,6 +29,14 @@
     },
     {
       "patterns": [
+        "/clear-all$"
+      ],
+      "properties": {
+        "presentation": "clear_all"
+      }
+    },
+    {
+      "patterns": [
         "/modal"
       ],
       "properties": {

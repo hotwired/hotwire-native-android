@@ -1,0 +1,31 @@
+{
+  "settings": {},
+  "rules": [
+    {
+      "patterns": [
+        ".*"
+      ],
+      "properties": {
+        "context": "default",
+        "uri": "hotwire://fragment/web"
+      }
+    },
+    {
+      "patterns": [
+        "^/$"
+      ],
+      "properties": {
+        "presentation": "clear_all"
+      }
+    },
+    {
+      "patterns": [
+        "/native$"
+      ],
+      "properties": {
+        "uri": "hotwire://fragment/native",
+        "presentation": "clear_all"
+      }
+    }
+  ]
+}

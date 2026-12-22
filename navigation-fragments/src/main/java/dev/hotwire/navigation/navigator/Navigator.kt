@@ -23,6 +23,7 @@ import dev.hotwire.navigation.config.HotwireNavigation
 import dev.hotwire.navigation.destinations.HotwireDestination
 import dev.hotwire.navigation.destinations.HotwireDestinationAnimations
 import dev.hotwire.navigation.destinations.HotwireDialogDestination
+import dev.hotwire.navigation.fragments.HotwireWebFragment
 import dev.hotwire.navigation.logging.logDebug
 import dev.hotwire.navigation.routing.Router
 import dev.hotwire.navigation.session.SessionModalResult
@@ -203,6 +204,11 @@ class Navigator(
             "presentation" to rule.newPresentation
         )
 
+        if (rule.newPresentation == Presentation.CLEAR_ALL) {
+            clearAll { refreshStartDestination(rule) }
+            return
+        }
+
         when (rule.newNavigationMode) {
             NavigatorMode.DISMISS_MODAL -> {
                 dismissModalContextWithResult(rule)
@@ -233,7 +239,14 @@ class Navigator(
 
         navigateWhenReady {
             // If a dialog is on top of the backstack, close it first
-            currentDialogDestination?.closeDialog()
+            if (currentDialogDestination != null) {
+                currentDialogDestination = null
+                navController.popBackStack()
+
+                // The start destination is still started under the dialog, so tell it to
+                // visit. Any other destination under it is removed, so it shouldn't visit.
+                if (isAtStartDestination()) sessionViewModel().sendDialogResult()
+            }
 
             while (!isAtStartDestination()) {
                 navController.popBackStack()
@@ -333,7 +346,7 @@ class Navigator(
         when (rule.newPresentation) {
             Presentation.POP -> navigateWhenReady {
                 if (rule.newLocationIsPrevious) {
-                    passVisitToPreviousDestination(rule)
+                    rule.previousEntry?.let { passVisitToExistingDestination(rule, it) }
                 }
 
                 val isDialog = currentDialogDestination != null
@@ -357,9 +370,6 @@ class Navigator(
             Presentation.REPLACE_ROOT -> navigateWhenReady {
                 replaceRootLocation(rule)
             }
-            Presentation.CLEAR_ALL -> navigateWhenReady {
-                clearAll()
-            }
             else -> {
                 throw IllegalStateException("Unexpected Presentation for navigating within context")
             }
@@ -367,20 +377,36 @@ class Navigator(
     }
 
     /**
-     * Load the location that was asked for when popping to the previous
-     * destination, not the URL its page changed to before it was left. After a
-     * redirect the response is already here, so render it instead of requesting
-     * the page again. A second request loses what the server shows only once,
-     * such as a flash message.
+     * Load the location that was asked for when returning to a destination, not
+     * the URL its page changed to before it was left. After a redirect the
+     * response is already here, so render it instead of requesting the page
+     * again. A second request loses what the server shows only once, such as a
+     * flash message.
      */
-    private fun passVisitToPreviousDestination(rule: NavigatorRule) {
-        val previousEntry = rule.previousEntry ?: return
-        val previousFragment = host.childFragmentManager.findFragmentByTag(previousEntry.id)
-        val isSameOrigin = rule.newLocation.hasSameOriginAs(rule.previousLocation.orEmpty())
+    private fun passVisitToExistingDestination(rule: NavigatorRule, entry: NavBackStackEntry) {
+        val fragment = host.childFragmentManager.findFragmentByTag(entry.id)
+        val isSameOrigin = rule.newLocation.hasSameOriginAs(entry.location.orEmpty())
 
-        previousFragment?.arguments?.currentLocation = rule.newLocation.takeIf { isSameOrigin }
-        (previousFragment as? HotwireDestination)?.fragmentViewModel?.visitResponse =
+        fragment?.arguments?.currentLocation = rule.newLocation.takeIf { isSameOrigin }
+        (fragment as? HotwireDestination)?.fragmentViewModel?.visitResponse =
             rule.newVisitOptions.response.takeIf { isSameOrigin }
+    }
+
+    private fun refreshStartDestination(rule: NavigatorRule) {
+        val entry = navController.currentBackStackEntry ?: return
+        val destination = host.childFragmentManager.findFragmentByTag(entry.id) as? HotwireDestination ?: return
+
+        // The start location can leave out the trailing slash, such as https://example.com
+        val isStartLocation = rule.newLocation.removeSuffix("/") == entry.location?.removeSuffix("/")
+
+        // A native destination can't render the response, so it always refreshes
+        if (isStartLocation && destination is HotwireWebFragment) {
+            passVisitToExistingDestination(rule, entry)
+        }
+
+        if (destination.fragmentViewModel.visitResponse == null) {
+            destination.refresh(displayProgress = false)
+        }
     }
 
     private fun navigateToModalContext(rule: NavigatorRule) {
