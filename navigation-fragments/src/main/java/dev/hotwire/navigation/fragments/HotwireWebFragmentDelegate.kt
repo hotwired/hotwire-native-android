@@ -49,6 +49,7 @@ internal class HotwireWebFragmentDelegate(
     private val identifier = generateIdentifier()
     private var isInitialVisit = true
     private var isPageRendered = false
+    private var shouldRefreshWhenAttached = false
     private var isWebViewAttachedToNewDestination = false
     private val screenshotHolder = HotwireViewScreenshotHolder()
     private val navigator get() = navDestination.navigator
@@ -155,6 +156,13 @@ internal class HotwireWebFragmentDelegate(
      * Should be called by the implementing Fragment during [HotwireDestination.refresh].
      */
     fun refresh(displayProgress: Boolean) {
+        // Attaching the WebView starts a visit, such as after a modal closes. Refresh with
+        // that visit, instead of requesting the page twice.
+        if (!webViewIsAttached()) {
+            shouldRefreshWhenAttached = true
+            return
+        }
+
         if (webView.url == null) return
 
         hotwireView?.webViewRefresh?.apply {
@@ -385,13 +393,16 @@ internal class HotwireWebFragmentDelegate(
 
             // Visit every time the WebView is reattached to the current Fragment.
             if (isWebViewAttachedToNewDestination) {
-                val currentSessionVisitRestored = !isInitialVisit &&
+                val shouldRefresh = shouldRefreshWhenAttached
+                shouldRefreshWhenAttached = false
+
+                val currentSessionVisitRestored = !isInitialVisit && !shouldRefresh &&
                     session.currentVisit?.destinationIdentifier == identifier &&
                     session.restoreCurrentVisit(this)
 
                 if (!currentSessionVisitRestored) {
                     showProgressView(location)
-                    visit(location, restoreWithCachedSnapshot = !isInitialVisit, reload = false)
+                    visit(location, restoreWithCachedSnapshot = !isInitialVisit && !shouldRefresh, reload = shouldRefresh)
                     isInitialVisit = false
                 }
             }
