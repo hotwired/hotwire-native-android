@@ -28,7 +28,9 @@ import dev.hotwire.navigation.destinations.HotwireDestinationDeepLink
 import dev.hotwire.navigation.fragments.HotwireBottomSheetFragment
 import dev.hotwire.navigation.fragments.HotwireWebBottomSheetFragment
 import dev.hotwire.navigation.fragments.HotwireWebFragment
+import dev.hotwire.navigation.util.dispatcherProvider
 import dev.hotwire.navigation.views.HotwireSwipeRefreshLayout
+import kotlinx.coroutines.Dispatchers
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Assert.fail
@@ -54,6 +56,9 @@ class NavigatorRenderProcessGoneTest {
 
     @Before
     fun setUp() {
+        // A visit does background work first, and idle() only waits for the main thread
+        dispatcherProvider.io = Dispatchers.Main
+
         Hotwire.config.makeCustomWebView = { context ->
             webViewsCreated++
             TestWebView(context)
@@ -76,6 +81,7 @@ class NavigatorRenderProcessGoneTest {
 
     @After
     fun tearDown() {
+        dispatcherProvider.io = Dispatchers.IO
         Hotwire.loadPathConfiguration(
             context = ApplicationProvider.getApplicationContext(),
             location = PathConfiguration.Location(assetFilePath = "json/empty-configuration.json")
