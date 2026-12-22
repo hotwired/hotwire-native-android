@@ -60,8 +60,19 @@ class HotwireView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 }
 
                 webViewContainer.addView(webView)
+                requestWebViewFocus(webView)
                 onAttachedToNewDestination(true)
             }
+        }
+    }
+
+    // A WebView loses focus when it's detached. Without focus, the page doesn't get
+    // hardware key events, such as from a barcode scanner, until it's touched.
+    private fun requestWebViewFocus(webView: WebView) {
+        val isTextInputFocused = rootView.findFocus()?.onCheckIsTextEditor() == true
+
+        if (isShown && !isTextInputFocused) {
+            webView.requestFocus()
         }
     }
 

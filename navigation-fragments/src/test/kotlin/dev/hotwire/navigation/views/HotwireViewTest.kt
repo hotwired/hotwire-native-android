@@ -2,13 +2,18 @@ package dev.hotwire.navigation.views
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Rect
 import android.os.Build
 import android.os.Looper
 import android.view.LayoutInflater
+import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
+import androidx.core.view.isVisible
 import androidx.test.core.app.ApplicationProvider
 import com.nhaarman.mockito_kotlin.whenever
 import dev.hotwire.core.turbo.webview.HotwireWebView
@@ -93,6 +98,48 @@ class HotwireViewTest {
 
             activityHotwireView.detachWebView(hotwireWebView) {}
             shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test fun webViewGetsFocusWhenAttached() {
+        assertThat(attachInActivity { _, _ -> }.isFocusRequested).isTrue()
+    }
+
+    @Test fun webViewDoesNotTakeFocusFromTextInput() {
+        val webView = attachInActivity { layout, _ ->
+            layout.addView(EditText(layout.context))
+            layout.getChildAt(1).requestFocus()
+        }
+
+        assertThat(webView.isFocusRequested).isFalse()
+    }
+
+    // Such as in a tab that isn't selected
+    @Test fun webViewDoesNotTakeFocusWhenHidden() {
+        assertThat(attachInActivity { _, view -> view.isVisible = false }.isFocusRequested).isFalse()
+    }
+
+    private fun attachInActivity(beforeAttach: (ViewGroup, View) -> Unit): FocusWebView {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
+        val activityView = LayoutInflater.from(activity).inflate(R.layout.hotwire_view, null)
+        val layout = FrameLayout(activity).apply { addView(activityView) }
+        activity.setContentView(layout)
+        shadowOf(Looper.getMainLooper()).idle()
+        beforeAttach(layout, activityView)
+
+        return FocusWebView(activity).also {
+            activityView.findViewById<HotwireView>(R.id.hotwire_view).attachWebView(it) {}
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    // Robolectric's WebView can't have focus
+    private class FocusWebView(context: Context) : HotwireWebView(context, null) {
+        var isFocusRequested = false
+
+        override fun requestFocus(direction: Int, previouslyFocusedRect: Rect?): Boolean {
+            isFocusRequested = true
+            return true
         }
     }
 }
