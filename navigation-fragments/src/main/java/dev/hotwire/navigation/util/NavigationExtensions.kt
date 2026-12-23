@@ -17,10 +17,12 @@ import dev.hotwire.navigation.navigator.location
 
 fun Toolbar.displayBackButton() {
     navigationIcon = ContextCompat.getDrawable(context, R.drawable.ic_back)
+    setNavigationContentDescription(R.string.hotwire_toolbar_back)
 }
 
 fun Toolbar.displayBackButtonAsCloseIcon() {
     navigationIcon = ContextCompat.getDrawable(context, R.drawable.ic_close)
+    setNavigationContentDescription(R.string.hotwire_toolbar_close)
 }
 
 /**
