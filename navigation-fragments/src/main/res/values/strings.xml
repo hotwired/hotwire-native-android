@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotwire_toolbar_back">Back</string>
+    <string name="hotwire_toolbar_close">Close</string>
+</resources>
