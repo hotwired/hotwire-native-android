@@ -745,7 +745,10 @@ class Session(
         }
     }
 
-    private fun JsonArray.visitOptionsAt(index: Int) = VisitOptions.fromJSON(stringAt(index))
+    // Turbo follows a redirect itself, then proposes its target with the response
+    private fun JsonArray.visitOptionsAt(index: Int) = VisitOptions.fromJSON(stringAt(index))?.let {
+        it.copy(isRedirect = it.response?.redirected == true)
+    }
 
     private fun sessionAttributes(params: Array<out Pair<String, Any>>) =
         params.toMutableList().apply { add(0, "session" to sessionName) }
@@ -851,8 +854,8 @@ class Session(
                 // Replace the cold boot destination on a redirect
                 // since the original url isn't visitable.
                 val options = when (isColdBootRedirect) {
-                    true -> VisitOptions(action = VisitAction.REPLACE)
-                    else -> VisitOptions(action = VisitAction.ADVANCE)
+                    true -> VisitOptions(action = VisitAction.REPLACE, isRedirect = request.isRedirect)
+                    else -> VisitOptions(action = VisitAction.ADVANCE, isRedirect = request.isRedirect)
                 }
                 visitProposedToLocation(location, options)
             }

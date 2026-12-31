@@ -253,6 +253,15 @@ class NavigatorRuleTest {
     }
 
     @Test
+    fun `navigating from modal context keeps isRedirect`() {
+        controller.navigate(webDestinationId, locationArgs(featureUrl))
+        controller.navigate(webModalDestinationId, locationArgs(newUrl))
+        val rule = getNavigatorRule(featureTwoUrl, VisitOptions(isRedirect = true))
+
+        assertThat(rule.newModalResult?.options?.isRedirect).isTrue()
+    }
+
+    @Test
     fun `navigate from modal to same modal`() {
         controller.navigate(webModalDestinationId, locationArgs(newUrl))
         val rule = getNavigatorRule(newUrl)
