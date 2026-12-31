@@ -11,8 +11,12 @@ import dev.hotwire.core.security.OriginTrustPolicy
 import dev.hotwire.core.turbo.config.PathConfiguration
 import dev.hotwire.core.turbo.visit.VisitAction
 import dev.hotwire.core.turbo.visit.VisitOptions
+import dev.hotwire.core.turbo.visit.VisitProposal
 import dev.hotwire.core.turbo.visit.VisitResponse
 import dev.hotwire.navigation.activities.HotwireActivity
+import dev.hotwire.navigation.config.HotwireNavigation
+import dev.hotwire.navigation.config.registerRouteDecisionHandlers
+import dev.hotwire.navigation.routing.Router
 import dev.hotwire.navigation.util.dispatcherProvider
 import kotlinx.coroutines.Dispatchers
 import org.assertj.core.api.Assertions.assertThat
@@ -220,6 +224,58 @@ class NavigatorRedirectTest {
         }
     }
 
+    @Test
+    fun `route decision handlers see whether a visit is a redirect`() {
+        val proposals = recordProposals {
+            route(PAGE_LOCATION)
+            requireNotNull(visit.callback).visitProposedToLocation(FORM_LOCATION, VisitOptions(isRedirect = true))
+        }
+
+        assertThat(proposals.map { it.location to it.options.isRedirect })
+            .containsExactly(PAGE_LOCATION to false, FORM_LOCATION to true)
+    }
+
+    @Test
+    fun `route decision handlers see a cross-origin redirect`() {
+        route(PAGE_LOCATION)
+        val callback = requireNotNull(visit.callback)
+        val proposals = recordProposals {
+            callback.visitProposedToCrossOriginRedirect("https://example.org/page")
+        }
+
+        assertThat(proposals.single().location).isEqualTo("https://example.org/page")
+        assertThat(proposals.single().options).isEqualTo(VisitOptions(isRedirect = true))
+    }
+
+    @Test
+    fun `a page is a redirect only for the visit that opened it`() {
+        requireNotNull(visit.callback).visitProposedToLocation(PAGE_LOCATION, VisitOptions(isRedirect = true))
+        idle()
+        assertThat(visit.options.isRedirect).isTrue()
+
+        route(FORM_LOCATION)
+        assertThat(visit.options.isRedirect).isFalse()
+
+        navigator.pop()
+        idle()
+        assertThat(visit.location).isEqualTo(PAGE_LOCATION)
+        assertThat(visit.options.isRedirect).isFalse()
+    }
+
+    private fun recordProposals(block: () -> Unit): List<VisitProposal> {
+        val router = HotwireNavigation.router
+        val handler = RecordingRouteDecisionHandler()
+        Hotwire.registerRouteDecisionHandlers(handler)
+
+        try {
+            block()
+            idle()
+        } finally {
+            HotwireNavigation.router = router
+        }
+        return handler.proposals
+    }
+
     private fun route(location: String) {
         navigator.route(location)
         idle()
@@ -238,6 +294,22 @@ class NavigatorRedirectTest {
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private class RecordingRouteDecisionHandler : Router.RouteDecisionHandler {
+        override val name = "recording"
+        val proposals = mutableListOf<VisitProposal>()
+
+        override fun matches(proposal: VisitProposal, configuration: NavigatorConfiguration) = true
+
+        override fun handle(
+            proposal: VisitProposal,
+            configuration: NavigatorConfiguration,
+            activity: HotwireActivity
+        ): Router.Decision {
+            proposals.add(proposal)
+            return Router.Decision.CANCEL
+        }
+    }
 
     class TestActivity : HotwireActivity() {
         override fun navigatorConfigurations() = listOf(

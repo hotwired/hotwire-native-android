@@ -1,6 +1,8 @@
 package dev.hotwire.core.turbo.session
 
+import android.net.Uri
 import android.os.Build
+import android.webkit.WebResourceRequest
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import com.nhaarman.mockito_kotlin.any
@@ -20,6 +22,7 @@ import dev.hotwire.core.turbo.visit.Visit
 import dev.hotwire.core.turbo.visit.VisitAction
 import dev.hotwire.core.turbo.visit.VisitDestination
 import dev.hotwire.core.turbo.visit.VisitOptions
+import dev.hotwire.core.turbo.visit.VisitResponse
 import dev.hotwire.core.turbo.webview.HotwireWebView
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.serialization.json.add
@@ -153,6 +156,84 @@ class SessionTest : BaseRepositoryTest() {
         }
 
         verify(callback, never()).visitProposedToLocation(any(), any())
+    }
+
+    @Test
+    fun `a proposal from turbo is a redirect when its response was redirected`() {
+        val location = "${visit.location}/page"
+        session.currentVisit = visit
+        session.receiveProposal(location, """{"action":"replace","response":{"statusCode":200,"redirected":true}}""")
+
+        verify(callback).visitProposedToLocation(
+            location,
+            VisitOptions(
+                action = VisitAction.REPLACE,
+                response = VisitResponse(statusCode = 200, redirected = true),
+                isRedirect = true
+            )
+        )
+    }
+
+    @Test
+    fun `isRedirect isn't read from the options turbo sends`() {
+        val location = "${visit.location}/page"
+        session.currentVisit = visit
+        session.receiveProposal("$location/1", """{"action":"advance","isRedirect":true}""")
+        session.receiveProposal(
+            "$location/2",
+            """{"isRedirect":false,"response":{"statusCode":200,"redirected":true}}"""
+        )
+
+        val options = argumentCaptor<VisitOptions>()
+        verify(callback, times(2)).visitProposedToLocation(any(), options.capture())
+        assertThat(options.allValues.map { it.isRedirect }).containsExactly(false, true)
+    }
+
+    @Test
+    fun `an overridden url is a redirect only when the server redirected to it`() {
+        val location = "${visit.location}/page"
+        session.currentVisit = visit
+        session.isReady = true
+
+        webViewClient().shouldOverrideUrlLoading(webView, request(location, isRedirect = false))
+        session.previousOverrideUrlTime = 0
+        webViewClient().shouldOverrideUrlLoading(webView, request(location, isRedirect = true))
+
+        verify(callback).visitProposedToLocation(location, VisitOptions(isRedirect = false))
+        verify(callback).visitProposedToLocation(location, VisitOptions(isRedirect = true))
+    }
+
+    @Test
+    fun `an overridden url while cold booting is a redirect only when the server redirected to it`() {
+        val location = "${visit.location}/page"
+        session.currentVisit = visit
+
+        listOf(false, true).forEach { isRedirect ->
+            session.isColdBooting = true
+            webViewClient().shouldOverrideUrlLoading(webView, request(location, isRedirect))
+
+            verify(callback).visitProposedToLocation(
+                location,
+                VisitOptions(action = VisitAction.REPLACE, isRedirect = isRedirect)
+            )
+        }
+    }
+
+    private fun request(location: String, isRedirect: Boolean) = object : WebResourceRequest {
+        override fun getUrl() = Uri.parse(location)
+        override fun isForMainFrame() = true
+        override fun isRedirect() = isRedirect
+        override fun hasGesture() = false
+        override fun getMethod() = "GET"
+        override fun getRequestHeaders() = emptyMap<String, String>()
+    }
+
+    private fun Session.receiveProposal(location: String, options: String) {
+        turboSessionChannel.receive(
+            envelope("visitProposedToLocation", location, options),
+            sourceOrigin = baseUrl(),
+            isMainFrame = true
+        )
     }
 
     private fun envelope(name: String, vararg args: Any): String {

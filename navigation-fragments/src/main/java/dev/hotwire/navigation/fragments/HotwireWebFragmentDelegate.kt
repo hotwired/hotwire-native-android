@@ -301,7 +301,7 @@ internal class HotwireWebFragmentDelegate(
         // Pop the current destination from the backstack since it
         // resulted in a visit failure due to a cross-origin redirect.
         navigator.pop()
-        navigator.route(location)
+        navigator.route(location, VisitOptions(isRedirect = true))
     }
 
     override fun visitDestination(): VisitDestination {
